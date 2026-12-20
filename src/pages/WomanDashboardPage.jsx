@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import FlowerDecorations from '../components/FlowerDecorations';
 import SakhiLogo from '../components/SakhiLogo';
+import SakhiChatModal from '../components/SakhiChatModal';
+import { askSakhi } from '../utils/sakhiResponder';
 import { useUser } from '../context/UserContext';
 import roboAvatar from '../assets/robo-avatar.png';
 import {
@@ -15,7 +17,6 @@ import {
   ChevronRight,
   Activity,
   Mic,
-  Send,
   Plus,
   X,
   AlertTriangle,
@@ -51,41 +52,50 @@ export default function WomanDashboardPage() {
   const [chatMessages, setChatMessages] = useState([
     {
       sender: 'sakhi',
-      text: `Namaste ${user.name || 'Sister'}! 🌺 I am Sakhi, your private health companion. I am here to support you with period tracking, pregnancy milestones, maternal nutrition, and reproductive well-being with medically grounded guidance.`
+      text: `Hey ${user.name || 'Sister'}! 🌺 I’m Sakhi, your friendly health buddy. Chat with me calmly in English or Hinglish about periods, ovulation, pregnancy, or nutrition — I’ll keep answers short, friendly, and grounded in **WHO & NHM** guidelines.`
     }
   ]);
   const [inputMessage, setInputMessage] = useState('');
+  const [isTyping, setIsTyping] = useState(false);
 
   const handleLogout = () => {
     logout();
     navigate('/');
   };
 
-  const handleSendMessage = (e) => {
+  const handleSendMessage = async (e) => {
     if (e) e.preventDefault();
-    if (!inputMessage.trim()) return;
+    if (!inputMessage.trim() || isTyping) return;
 
-    const userText = inputMessage;
+    const userText = inputMessage.trim();
+    const priorHistory = chatMessages;
     setChatMessages((prev) => [...prev, { sender: 'user', text: userText }]);
     setInputMessage('');
+    setIsTyping(true);
 
-    // Evidence-grounded, empathetic Sakhi response for women
-    setTimeout(() => {
-      let botResponse = `Thank you for sharing, ${user.name || 'sister'}. Based on approved maternal and women's health guidelines, let's explore "${userText}".`;
-      const lower = userText.toLowerCase();
+    try {
+      const reply = await askSakhi({
+        message: userText,
+        mode: 'woman',
+        userName: user.name || 'Sister',
+        history: priorHistory
+      });
 
-      if (lower.includes('pregnant') || lower.includes('trimester') || lower.includes('baby') || lower.includes('week')) {
-        botResponse = `During Week 18 (Second Trimester), your baby is actively developing hearing reflexes and gentle movements (quickening). Make sure to continue daily iron and folic acid supplementation, stay well-hydrated, and sleep on your left side to optimize blood flow.`;
-      } else if (lower.includes('ovulation') || lower.includes('fertile') || lower.includes('conceive')) {
-        botResponse = `Your fertile window generally spans the 5 days before ovulation plus ovulation day itself. Tracking basal body temperature and changes in cervical fluid can help you pinpoint this window accurately.`;
-      } else if (lower.includes('bleeding') || lower.includes('spotting') || lower.includes('high bp') || lower.includes('severe headache')) {
-        botResponse = `⚠️ Any unusual bleeding, severe continuous abdominal pain, or sudden high blood pressure during pregnancy requires prompt clinical evaluation. Please open Smart Referral immediately to navigate to the nearest 24/7 Maternity Hospital.`;
-      } else if (lower.includes('fatigue') || lower.includes('tired') || lower.includes('iron')) {
-        botResponse = `Hormonal shifts and higher blood volume during pregnancy or the luteal phase often cause fatigue. Including iron-rich foods (spinach, lentils, pomegranate) paired with Vitamin C aids absorption. Remember to schedule short rest periods during the day.`;
-      }
-
-      setChatMessages((prev) => [...prev, { sender: 'sakhi', text: botResponse }]);
-    }, 600);
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          sender: 'sakhi',
+          text: reply.text,
+          source: reply.source,
+          lang: reply.lang,
+          isHighRisk: reply.isHighRisk,
+          isGeneralGuidance: reply.isGeneralGuidance,
+          matchedId: reply.matchedId
+        }
+      ]);
+    } finally {
+      setIsTyping(false);
+    }
   };
 
   return (
@@ -438,70 +448,21 @@ export default function WomanDashboardPage() {
 
             {/* Sakhi AI Chat Modal */}
             {activeModal === 'sakhi_chat' && (
-              <div className="space-y-4">
-                <div className="flex items-center space-x-3 border-b border-[#F7EAF8] pb-3">
-                  <SakhiLogo size="small" />
-                  <div>
-                    <h3 className="font-brand text-xl text-[#4A2C5A]">Sakhi Companion (Woman Mode)</h3>
-                    <p className="text-xs text-[#4A2C5A]/70">Evidence-Grounded Reproductive & Maternal Care</p>
-                  </div>
-                </div>
-
-                <div className="h-64 overflow-y-auto space-y-3 p-3 bg-[#F7EAF8] rounded-[20px]">
-                  {chatMessages.map((msg, idx) => (
-                    <div
-                      key={idx}
-                      className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
-                    >
-                      <div
-                        className={`max-w-[85%] p-3.5 rounded-[18px] text-xs font-sans leading-relaxed ${
-                          msg.sender === 'user'
-                            ? 'bg-[#4A2C5A] text-white rounded-tr-none'
-                            : 'bg-white text-[#4A2C5A] rounded-tl-none shadow-sm border border-[#4A2C5A]/5'
-                        }`}
-                      >
-                        {msg.text}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Quick suggestions */}
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {[
-                    'Safe exercises in Trimester 2?',
-                    'How to recognize Braxton Hicks contractions?',
-                    'Iron rich foods during pregnancy'
-                  ].map((tip) => (
-                    <button
-                      key={tip}
-                      type="button"
-                      onClick={() => {
-                        setInputMessage(tip);
-                      }}
-                      className="text-[11px] bg-[#F7EAF8] hover:bg-[#edd4ee] text-[#4A2C5A] px-2.5 py-1 rounded-full transition-all"
-                    >
-                      {tip}
-                    </button>
-                  ))}
-                </div>
-
-                <form onSubmit={handleSendMessage} className="flex items-center space-x-2 pt-1">
-                  <input
-                    type="text"
-                    placeholder="Ask Sakhi any maternal or reproductive question..."
-                    value={inputMessage}
-                    onChange={(e) => setInputMessage(e.target.value)}
-                    className="flex-1 px-4 py-3 bg-[#F7EAF8] text-xs rounded-[16px] outline-none text-[#4A2C5A] border border-transparent focus:border-[#4A2C5A]/30"
-                  />
-                  <button
-                    type="submit"
-                    className="p-3 bg-[#4A2C5A] text-white rounded-[16px] hover:bg-[#382144] transition-all"
-                  >
-                    <Send className="w-4 h-4" />
-                  </button>
-                </form>
-              </div>
+              <SakhiChatModal
+                mode="woman"
+                chatMessages={chatMessages}
+                inputMessage={inputMessage}
+                setInputMessage={setInputMessage}
+                isTyping={isTyping}
+                onSendMessage={handleSendMessage}
+                onOpenReferral={() => setActiveModal('smart_referral')}
+                suggestions={[
+                  'Pregnancy me kya khana chahiye?',
+                  'Ovulation kab hota hai?',
+                  'What is WHO 8-contact ANC model?',
+                  'Iron & calcium tablets timing'
+                ]}
+              />
             )}
 
             {/* Period & Ovulation Modal */}

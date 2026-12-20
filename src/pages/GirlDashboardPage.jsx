@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import FlowerDecorations from '../components/FlowerDecorations';
 import SakhiLogo from '../components/SakhiLogo';
+import SakhiChatModal from '../components/SakhiChatModal';
+import { askSakhi } from '../utils/sakhiResponder';
 import { useUser } from '../context/UserContext';
 import roboAvatar from '../assets/robo-avatar.png';
 import {
@@ -17,7 +19,6 @@ import {
   ChevronRight,
   Activity,
   Mic,
-  Send,
   Plus,
   X,
   AlertTriangle,
@@ -42,53 +43,152 @@ export default function GirlDashboardPage() {
   const [activeModal, setActiveModal] = useState(null);
 
   // Feature states for Girl Mode
-  const [periodDate, setPeriodDate] = useState('2026-10-01');
-  const [flowLevel, setFlowLevel] = useState('Medium');
+  const CYCLE_LENGTH = 28;
+  const periodStorageKey = `sakhi_girl_period_${user.email || 'default'}`;
+
+  const [periodTracker, setPeriodTracker] = useState(() => {
+    try {
+      const saved = localStorage.getItem(periodStorageKey);
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // Fallback to default state
+    }
+    return {
+      periodDate: '2026-10-01',
+      prevPeriodDate: null,
+      flowLevel: 'Medium'
+    };
+  });
+
+  const { periodDate, prevPeriodDate, flowLevel } = periodTracker;
+  const [draftPeriodDate, setDraftPeriodDate] = useState(periodDate);
+  const [draftFlowLevel, setDraftFlowLevel] = useState(flowLevel);
   const [weight, setWeight] = useState('52');
   const [waterGlasses, setWaterGlasses] = useState(6);
   const [mood, setMood] = useState('Calm & Peaceful');
   const [breathingStep, setBreathingStep] = useState('Ready');
   const [isBreathingActive, setIsBreathingActive] = useState(false);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(periodStorageKey, JSON.stringify(periodTracker));
+    } catch (err) {
+      console.error('Failed to save period tracking data:', err);
+    }
+  }, [periodStorageKey, periodTracker]);
+
+  const parseLocalDate = (dateStr) => {
+    const [year, month, day] = (dateStr || '').split('-').map(Number);
+    if (!year || !month || !day) return null;
+    return new Date(year, month - 1, day);
+  };
+
+  const formatDisplayDate = (dateObj) =>
+    dateObj.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    });
+
+  const nextExpectedPeriod = (() => {
+    const startDate = parseLocalDate(periodDate);
+    if (!startDate) return 'Log a date';
+    const nextDate = new Date(startDate);
+    nextDate.setDate(nextDate.getDate() + CYCLE_LENGTH);
+    return formatDisplayDate(nextDate);
+  })();
+
+  const periodComparison = (() => {
+    if (!prevPeriodDate) return null;
+    const prevDate = parseLocalDate(prevPeriodDate);
+    const currDate = parseLocalDate(periodDate);
+    if (!prevDate || !currDate) return null;
+
+    const gapDays = Math.round((currDate - prevDate) / (1000 * 60 * 60 * 24));
+    if (gapDays === 0) return null;
+
+    if (gapDays < 0) {
+      return {
+        gapText: `${Math.abs(gapDays)} day${Math.abs(gapDays) === 1 ? '' : 's'} earlier record`,
+        message: 'Previous date updated. Thanks for keeping your cycle history accurate! 🌸',
+        tone: 'neutral'
+      };
+    }
+
+    const diffFromExpected = gapDays - CYCLE_LENGTH;
+
+    if (diffFromExpected > 0) {
+      return {
+        gapText: `${gapDays} days (${diffFromExpected} day${diffFromExpected === 1 ? '' : 's'} late)`,
+        message: 'No worries at all! A slight delay is normal — keep up light exercise, hydration & wellness care. 💜',
+        tone: 'late'
+      };
+    }
+
+    if (diffFromExpected < 0) {
+      const earlyDays = Math.abs(diffFromExpected);
+      return {
+        gapText: `${gapDays} days (${earlyDays} day${earlyDays === 1 ? '' : 's'} early)`,
+        message: 'Great job staying tuned in and tracking early! Keep taking wonderful care of yourself. 🌟',
+        tone: 'early'
+      };
+    }
+
+    return {
+      gapText: `${gapDays} days (On time)`,
+      message: 'Right on time! Amazing job keeping up with your cycle & wellness routine. ✨',
+      tone: 'early'
+    };
+  })();
+
   // Chat conversation state
   const [chatMessages, setChatMessages] = useState([
     {
       sender: 'sakhi',
-      text: `Namaste ${user.name || 'Friend'}! 🌸 I am Sakhi, your private elder sister & health companion. You can ask me anything about your cycle, cramps, mood, or body changes without any hesitation.`
+      text: `Hey ${user.name || 'Friend'}! 🌸 I’m Sakhi, your friendly health buddy. Chat with me calmly in English or Hinglish about periods, cramps, hygiene, mood, or health — I’ll keep answers short, friendly, and grounded in **WHO & NHM** guidelines.`
     }
   ]);
   const [inputMessage, setInputMessage] = useState('');
+  const [isTyping, setIsTyping] = useState(false);
 
   const handleLogout = () => {
     logout();
     navigate('/');
   };
 
-  const handleSendMessage = (e) => {
+  const handleSendMessage = async (e) => {
     if (e) e.preventDefault();
-    if (!inputMessage.trim()) return;
+    if (!inputMessage.trim() || isTyping) return;
 
-    const userText = inputMessage;
+    const userText = inputMessage.trim();
+    const priorHistory = chatMessages;
     setChatMessages((prev) => [...prev, { sender: 'user', text: userText }]);
     setInputMessage('');
+    setIsTyping(true);
 
-    // Responsive, empathetic Sakhi response tailored for girls
-    setTimeout(() => {
-      let botResponse = `I hear you, ${user.name || 'friend'}. It is completely natural to have questions about "${userText}". Take a deep breath and stay hydrated!`;
-      const lower = userText.toLowerCase();
+    try {
+      const reply = await askSakhi({
+        message: userText,
+        mode: 'girl',
+        userName: user.name || 'Friend',
+        history: priorHistory
+      });
 
-      if (lower.includes('cramp') || lower.includes('pain') || lower.includes('stomach')) {
-        botResponse = `Period cramps can be uncomfortable. Placing a warm hot-water bottle on your lower abdomen, sipping warm ginger or chamomile tea, and doing gentle stretches can provide quick relief. If the pain is severe or prevents you from daily activities, talk to a doctor or use Smart Referral.`;
-      } else if (lower.includes('irregular') || lower.includes('late') || lower.includes('missed')) {
-        botResponse = `It is very common for cycles to be irregular during your teenage years as your hormones settle into their rhythm. Factors like exams, stress, or sleep changes can also shift dates. Let's keep tracking it together.`;
-      } else if (lower.includes('mood') || lower.includes('anxious') || lower.includes('sad') || lower.includes('cry')) {
-        botResponse = `Hormonal fluctuations during your follicular or luteal phases can heighten feelings of anxiety or mood swings. You are not alone, and it will pass. Would you like to try our 1-minute guided calm breathing exercise?`;
-      } else if (lower.includes('emergency') || lower.includes('severe bleeding') || lower.includes('faint')) {
-        botResponse = `🚨 This sounds concerning. Please do not worry alone — speak to an adult or guardian right away, and open our Smart Referral tool immediately to locate the nearest emergency medical facility.`;
-      }
-
-      setChatMessages((prev) => [...prev, { sender: 'sakhi', text: botResponse }]);
-    }, 600);
+      setChatMessages((prev) => [
+        ...prev,
+        {
+          sender: 'sakhi',
+          text: reply.text,
+          source: reply.source,
+          lang: reply.lang,
+          isHighRisk: reply.isHighRisk,
+          isGeneralGuidance: reply.isGeneralGuidance,
+          matchedId: reply.matchedId
+        }
+      ]);
+    } finally {
+      setIsTyping(false);
+    }
   };
 
   // Breathing tool animation handler
@@ -219,8 +319,85 @@ export default function GirlDashboardPage() {
         {/* 6 Modules Grid for Girl Mode */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
 
-          {/* 1. Menstrual Cycle Module */}
-          <div className="bg-white rounded-[28px] p-6 shadow-lg border border-white/70 flex flex-col justify-between space-y-4 hover:shadow-xl transition-all">
+          {/* 1. Period Tracking Module (Horizontal Full-Width Card) */}
+          <div className="bg-white rounded-[28px] p-6 shadow-lg border border-white/70 flex flex-col justify-between space-y-4 hover:shadow-xl transition-all md:col-span-2">
+            <div className="flex items-start justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="p-3 bg-pink-100 rounded-[20px]">
+                  <Calendar className="w-6 h-6 text-pink-700" />
+                </div>
+                <div>
+                  <h4 className="text-lg font-sans font-bold text-[#4A2C5A]">
+                    Period Tracking
+                  </h4>
+                  <p className="text-xs text-[#4A2C5A]/75">
+                    Record start/end dates, flow intensity & symptoms.
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-semibold bg-pink-100 text-pink-700 px-3 py-1 rounded-full">
+                Regular Rhythm
+              </span>
+            </div>
+
+            <div className="bg-[#F7EAF8] p-4 rounded-[20px] flex flex-col md:flex-row items-center justify-between gap-4">
+              <div className="w-full md:flex-1 text-xs text-[#4A2C5A]/90 space-y-2">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5">
+                  <div>
+                    <span className="text-[#4A2C5A]/75">Last Logged Period: </span>
+                    <span className="font-bold text-[#4A2C5A]">{periodDate}</span>
+                  </div>
+                  {prevPeriodDate && (
+                    <div>
+                      <span className="text-[#4A2C5A]/75">Previous Period: </span>
+                      <span className="font-medium text-[#4A2C5A]">{prevPeriodDate}</span>
+                    </div>
+                  )}
+                  {periodComparison && (
+                    <div>
+                      <span className="text-[#4A2C5A]/75">Difference: </span>
+                      <span className="font-semibold text-[#4A2C5A]">{periodComparison.gapText}</span>
+                    </div>
+                  )}
+                  <div>
+                    <span className="text-[#4A2C5A]/75">Average Flow: </span>
+                    <span className="font-medium text-[#4A2C5A]">{flowLevel}</span>
+                  </div>
+                </div>
+                {periodComparison && (
+                  <div
+                    className={`text-[11px] px-3 py-1.5 rounded-[12px] font-medium ${
+                      periodComparison.tone === 'late'
+                        ? 'bg-purple-50 text-purple-800'
+                        : periodComparison.tone === 'early'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-white text-[#4A2C5A]/80'
+                    }`}
+                  >
+                    {periodComparison.message}
+                  </div>
+                )}
+              </div>
+
+              <button
+                onClick={() => {
+                  setDraftPeriodDate(periodDate);
+                  setDraftFlowLevel(flowLevel);
+                  setActiveModal('period_tracking');
+                }}
+                className="w-full md:w-auto px-5 py-3 bg-[#4A2C5A] hover:bg-[#382144] text-white font-semibold text-xs rounded-[16px] shadow-sm flex items-center justify-center space-x-1 shrink-0 transition-all"
+              >
+                <span>Log Period Dates</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* 4 Equal-Size Health Cards Grid */}
+          <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 md:auto-rows-fr gap-5">
+
+          {/* 2. Menstrual Cycle Module */}
+          <div className="bg-white rounded-[28px] p-6 shadow-lg border border-white/70 flex flex-col justify-between space-y-4 hover:shadow-xl transition-all h-full">
             <div className="flex items-start justify-between">
               <div className="p-3 bg-[#F7EAF8] rounded-[20px]">
                 <Activity className="w-6 h-6 text-[#4A2C5A]" />
@@ -244,7 +421,7 @@ export default function GirlDashboardPage() {
                 </div>
                 <div className="flex justify-between text-[#4A2C5A]/80">
                   <span>Next Period Expected:</span>
-                  <span className="font-semibold text-[#4A2C5A]">Oct 24, 2026</span>
+                  <span className="font-semibold text-[#4A2C5A]">{nextExpectedPeriod}</span>
                 </div>
                 <div className="text-[11px] text-[#4A2C5A]/70 italic pt-1 border-t border-[#4A2C5A]/10">
                   💡 High energy phase. Perfect time for creative projects & light sports.
@@ -257,49 +434,6 @@ export default function GirlDashboardPage() {
               className="w-full py-2.5 bg-[#F7EAF8] hover:bg-[#ebd5eb] text-[#4A2C5A] font-semibold text-xs rounded-[16px] flex items-center justify-center space-x-1 transition-all"
             >
               <span>View Cycle Details</span>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* 2. Period Tracking Module */}
-          <div className="bg-white rounded-[28px] p-6 shadow-lg border border-white/70 flex flex-col justify-between space-y-4 hover:shadow-xl transition-all">
-            <div className="flex items-start justify-between">
-              <div className="p-3 bg-pink-100 rounded-[20px]">
-                <Calendar className="w-6 h-6 text-pink-700" />
-              </div>
-              <span className="text-xs font-semibold bg-pink-100 text-pink-700 px-2.5 py-1 rounded-full">
-                Regular Rhythm
-              </span>
-            </div>
-
-            <div>
-              <h4 className="text-lg font-sans font-bold text-[#4A2C5A]">
-                Period Tracking
-              </h4>
-              <p className="text-xs text-[#4A2C5A]/75 mt-1">
-                Record start/end dates, flow intensity & symptoms.
-              </p>
-              <div className="mt-3 bg-[#F7EAF8] p-3 rounded-[16px] text-xs space-y-1.5">
-                <div className="flex justify-between items-center">
-                  <span>Last Logged Period:</span>
-                  <span className="font-bold text-[#4A2C5A]">{periodDate}</span>
-                </div>
-                <div className="flex justify-between items-center text-[#4A2C5A]/80">
-                  <span>Average Flow:</span>
-                  <span className="font-medium">{flowLevel}</span>
-                </div>
-                <div className="flex justify-between items-center text-[#4A2C5A]/80">
-                  <span>Cycle Length:</span>
-                  <span className="font-medium">28 Days</span>
-                </div>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setActiveModal('period_tracking')}
-              className="w-full py-2.5 bg-[#F7EAF8] hover:bg-[#ebd5eb] text-[#4A2C5A] font-semibold text-xs rounded-[16px] flex items-center justify-center space-x-1 transition-all"
-            >
-              <span>Log Period Dates</span>
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
@@ -428,6 +562,8 @@ export default function GirlDashboardPage() {
             </button>
           </div>
 
+          </div>
+
           {/* 6. Smart Referral Engine (Adolescent & Girl Healthcare) */}
           <div className="bg-white rounded-[28px] p-6 shadow-lg border border-white/70 flex flex-col justify-between space-y-4 hover:shadow-xl transition-all md:col-span-2">
             <div className="flex items-start justify-between">
@@ -485,70 +621,21 @@ export default function GirlDashboardPage() {
 
             {/* Sakhi AI Chat Modal */}
             {activeModal === 'sakhi_chat' && (
-              <div className="space-y-4">
-                <div className="flex items-center space-x-3 border-b border-[#F7EAF8] pb-3">
-                  <SakhiLogo size="small" />
-                  <div>
-                    <h3 className="font-brand text-xl text-[#4A2C5A]">Sakhi Companion (Girl Mode)</h3>
-                    <p className="text-xs text-[#4A2C5A]/70">Confidential • Grounded in WHO & NHM Guidelines</p>
-                  </div>
-                </div>
-
-                <div className="h-64 overflow-y-auto space-y-3 p-3 bg-[#F7EAF8] rounded-[20px]">
-                  {chatMessages.map((msg, idx) => (
-                    <div
-                      key={idx}
-                      className={`flex ${msg.sender === 'user' ? 'justify-end' : 'justify-start'}`}
-                    >
-                      <div
-                        className={`max-w-[85%] p-3.5 rounded-[18px] text-xs font-sans leading-relaxed ${
-                          msg.sender === 'user'
-                            ? 'bg-[#4A2C5A] text-white rounded-tr-none'
-                            : 'bg-white text-[#4A2C5A] rounded-tl-none shadow-sm border border-[#4A2C5A]/5'
-                        }`}
-                      >
-                        {msg.text}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Quick suggestions */}
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {[
-                    'How to manage cramps naturally?',
-                    'Is irregular period normal at 16?',
-                    'Tips for feeling less tired'
-                  ].map((tip) => (
-                    <button
-                      key={tip}
-                      type="button"
-                      onClick={() => {
-                        setInputMessage(tip);
-                      }}
-                      className="text-[11px] bg-[#F7EAF8] hover:bg-[#edd4ee] text-[#4A2C5A] px-2.5 py-1 rounded-full transition-all"
-                    >
-                      {tip}
-                    </button>
-                  ))}
-                </div>
-
-                <form onSubmit={handleSendMessage} className="flex items-center space-x-2 pt-1">
-                  <input
-                    type="text"
-                    placeholder="Ask Sakhi any question privately..."
-                    value={inputMessage}
-                    onChange={(e) => setInputMessage(e.target.value)}
-                    className="flex-1 px-4 py-3 bg-[#F7EAF8] text-xs rounded-[16px] outline-none text-[#4A2C5A] border border-transparent focus:border-[#4A2C5A]/30"
-                  />
-                  <button
-                    type="submit"
-                    className="p-3 bg-[#4A2C5A] text-white rounded-[16px] hover:bg-[#382144] transition-all"
-                  >
-                    <Send className="w-4 h-4" />
-                  </button>
-                </form>
-              </div>
+              <SakhiChatModal
+                mode="girl"
+                chatMessages={chatMessages}
+                inputMessage={inputMessage}
+                setInputMessage={setInputMessage}
+                isTyping={isTyping}
+                onSendMessage={handleSendMessage}
+                onOpenReferral={() => setActiveModal('smart_referral')}
+                suggestions={[
+                  'Period cramps kyu hote hain?',
+                  'Is irregular period normal?',
+                  'Pad kitni der me change karein?',
+                  'Tips for iron & tiredness'
+                ]}
+              />
             )}
 
             {/* Menstrual Details Modal */}
@@ -592,8 +679,8 @@ export default function GirlDashboardPage() {
                   <label className="text-xs font-semibold">Select Start Date:</label>
                   <input
                     type="date"
-                    value={periodDate}
-                    onChange={(e) => setPeriodDate(e.target.value)}
+                    value={draftPeriodDate}
+                    onChange={(e) => setDraftPeriodDate(e.target.value)}
                     className="w-full p-3 bg-[#F7EAF8] rounded-[16px] text-sm outline-none text-[#4A2C5A]"
                   />
                 </div>
@@ -604,9 +691,9 @@ export default function GirlDashboardPage() {
                       <button
                         key={lvl}
                         type="button"
-                        onClick={() => setFlowLevel(lvl)}
+                        onClick={() => setDraftFlowLevel(lvl)}
                         className={`p-2.5 rounded-[14px] text-xs font-medium transition-all ${
-                          flowLevel === lvl ? 'bg-[#4A2C5A] text-white' : 'bg-[#F7EAF8] text-[#4A2C5A]'
+                          draftFlowLevel === lvl ? 'bg-[#4A2C5A] text-white' : 'bg-[#F7EAF8] text-[#4A2C5A]'
                         }`}
                       >
                         {lvl}
@@ -616,6 +703,15 @@ export default function GirlDashboardPage() {
                 </div>
                 <button
                   onClick={() => {
+                    if (!draftPeriodDate) return;
+                    setPeriodTracker((prev) => {
+                      const dateChanged = draftPeriodDate !== prev.periodDate;
+                      return {
+                        periodDate: draftPeriodDate,
+                        prevPeriodDate: dateChanged ? prev.periodDate : prev.prevPeriodDate,
+                        flowLevel: draftFlowLevel
+                      };
+                    });
                     alert('Period dates and flow saved successfully!');
                     setActiveModal(null);
                   }}
@@ -686,9 +782,8 @@ export default function GirlDashboardPage() {
                     <button
                       key={item}
                       onClick={() => setMood(item)}
-                      className={`p-3 rounded-[16px] border font-medium text-left transition-all ${
-                        mood === item ? 'bg-[#4A2C5A] text-white' : 'bg-[#F7EAF8] text-[#4A2C5A]'
-                      }`}
+                      className={`p-3 rounded-[16px] border font-medium text-left transition-all ${mood === item ? 'bg-[#4A2C5A] text-white' : 'bg-[#F7EAF8] text-[#4A2C5A]'
+                        }`}
                     >
                       {item}
                     </button>
