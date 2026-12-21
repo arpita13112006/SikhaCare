@@ -19,12 +19,8 @@ import {
   Mic,
   Plus,
   X,
-  AlertTriangle,
   Heart,
-  PhoneCall,
-  ShieldCheck,
-  Clock,
-  CheckCircle2
+  ShieldCheck
 } from 'lucide-react';
 
 export default function WomanDashboardPage() {
@@ -416,14 +412,14 @@ export default function WomanDashboardPage() {
             <div className="bg-[#F7EAF8] p-4 rounded-[20px] flex flex-col md:flex-row items-center justify-between gap-4">
               <div className="text-xs text-[#4A2C5A]/90 space-y-1 text-center md:text-left">
                 <p className="font-bold text-sm text-[#4A2C5A]">
-                  Nearest Facility: District Women’s & Maternity Hospital
+                  Find Nearby Maternity Hospitals, OB/GYN Clinics & 24×7 Care
                 </p>
-                <p>📍 Sector 4, Hospital Ring Road • 24/7 Labor Room Active • Distance: 2.4 km</p>
-                <p className="text-red-700 font-semibold">📞 Maternity Emergency Helpline: 102 • Ambulance: 108 • Women Helpline: 181</p>
+                <p>📍 Uses your location & free OpenStreetMap data to locate nearby maternity care and directions.</p>
+                <p className="text-red-700 font-semibold">📞 Emergency: 108 / 112 • Maternal Ambulance: 102 • Women Helpline: 181</p>
               </div>
 
               <button
-                onClick={() => setActiveModal('smart_referral')}
+                onClick={() => navigate('/smart-referral', { state: { mode: 'woman' } })}
                 className="w-full md:w-auto px-5 py-3 bg-[#4A2C5A] hover:bg-[#382144] text-white font-semibold text-xs rounded-[16px] shadow-sm shrink-0 transition-all"
               >
                 Open Smart Referral
@@ -455,7 +451,7 @@ export default function WomanDashboardPage() {
                 setInputMessage={setInputMessage}
                 isTyping={isTyping}
                 onSendMessage={handleSendMessage}
-                onOpenReferral={() => setActiveModal('smart_referral')}
+                onOpenReferral={() => navigate('/smart-referral', { state: { mode: 'woman', fromChat: true } })}
                 suggestions={[
                   'Pregnancy me kya khana chahiye?',
                   'Ovulation kab hota hai?',
@@ -624,44 +620,6 @@ export default function WomanDashboardPage() {
                 >
                   Save Vitals
                 </button>
-              </div>
-            )}
-
-            {/* Smart Referral Modal */}
-            {activeModal === 'smart_referral' && (
-              <div className="space-y-4 text-[#4A2C5A]">
-                <div className="flex items-center space-x-2 text-red-600">
-                  <AlertTriangle className="w-5 h-5" />
-                  <h3 className="font-brand text-xl">Smart Referral & Triage</h3>
-                </div>
-                <div className="space-y-2 text-xs bg-[#F7EAF8] p-3.5 rounded-[16px]">
-                  <p className="font-bold text-sm">District Women’s & Maternity Hospital</p>
-                  <p>📍 Sector 4, Hospital Ring Road</p>
-                  <p>🟢 Emergency Labor Room: 24/7 Operational</p>
-                  <p>👩‍⚕️ OB/GYN Specialist & Pediatrician on Duty</p>
-                  <p>📞 Emergency Maternity Hotline: 102 • Ambulance: 108</p>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={() => {
-                      alert('Connecting to 24/7 Maternity Emergency Line 102...');
-                    }}
-                    className="py-3 bg-red-600 text-white font-semibold text-xs rounded-[20px] flex items-center justify-center space-x-1"
-                  >
-                    <PhoneCall className="w-3.5 h-3.5" />
-                    <span>Call Emergency (102)</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      alert('Opening GPS navigation to District Women’s Hospital...');
-                      setActiveModal(null);
-                    }}
-                    className="py-3 bg-[#4A2C5A] text-white font-semibold text-xs rounded-[20px] flex items-center justify-center space-x-1"
-                  >
-                    <MapPin className="w-3.5 h-3.5" />
-                    <span>Start Navigation</span>
-                  </button>
-                </div>
               </div>
             )}
 

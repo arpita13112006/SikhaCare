@@ -21,9 +21,6 @@ import {
   Mic,
   Plus,
   X,
-  AlertTriangle,
-  CheckCircle2,
-  PhoneCall,
   Wind,
   ShieldCheck
 } from 'lucide-react';
@@ -589,14 +586,14 @@ export default function GirlDashboardPage() {
             <div className="bg-[#F7EAF8] p-4 rounded-[20px] flex flex-col md:flex-row items-center justify-between gap-4">
               <div className="text-xs text-[#4A2C5A]/90 space-y-1 text-center md:text-left">
                 <p className="font-bold text-sm text-[#4A2C5A]">
-                  Nearest Facility: Adolescent & Women Health Center
+                  Find Nearby Gynaecologists, Women’s Clinics & Hospitals
                 </p>
-                <p>📍 Sector 4, Civic Hospital Complex • 2.4 km away • Verified Doctor On Duty</p>
-                <p className="text-rose-700 font-semibold">📞 National Women Helpline: 181 • Childline: 1098</p>
+                <p>📍 Uses your location & free OpenStreetMap data to locate nearby care and directions.</p>
+                <p className="text-rose-700 font-semibold">📞 Emergency: 108 / 112 • Women Helpline: 181 • Tele-MANAS: 14416</p>
               </div>
 
               <button
-                onClick={() => setActiveModal('smart_referral')}
+                onClick={() => navigate('/smart-referral', { state: { mode: 'girl' } })}
                 className="w-full md:w-auto px-5 py-3 bg-[#4A2C5A] hover:bg-[#382144] text-white font-semibold text-xs rounded-[16px] shadow-sm shrink-0 transition-all"
               >
                 Open Smart Referral
@@ -628,7 +625,7 @@ export default function GirlDashboardPage() {
                 setInputMessage={setInputMessage}
                 isTyping={isTyping}
                 onSendMessage={handleSendMessage}
-                onOpenReferral={() => setActiveModal('smart_referral')}
+                onOpenReferral={() => navigate('/smart-referral', { state: { mode: 'girl', fromChat: true } })}
                 suggestions={[
                   'Period cramps kyu hote hain?',
                   'Is irregular period normal?',
@@ -872,44 +869,6 @@ export default function GirlDashboardPage() {
                   <Plus className="w-4 h-4" />
                   <span>Upload New Health Report</span>
                 </button>
-              </div>
-            )}
-
-            {/* Smart Referral Modal */}
-            {activeModal === 'smart_referral' && (
-              <div className="space-y-4 text-[#4A2C5A]">
-                <div className="flex items-center space-x-2 text-rose-600">
-                  <AlertTriangle className="w-5 h-5" />
-                  <h3 className="font-brand text-xl">Smart Referral Engine</h3>
-                </div>
-                <div className="space-y-2 text-xs bg-[#F7EAF8] p-3.5 rounded-[16px]">
-                  <p className="font-bold text-sm">Adolescent & Women Health Center</p>
-                  <p>📍 Sector 4, Civic Hospital Complex</p>
-                  <p>🟢 Facility Status: Verified & Open (9 AM – 7 PM)</p>
-                  <p>👩‍⚕️ On-Duty: Dr. R. Sharma (Pediatric & Adolescent Health)</p>
-                  <p className="pt-1 text-rose-700 font-bold">Helpline: +91 1800-185-1100 • 181</p>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={() => {
-                      alert('Connecting to 24/7 Women & Child Helpline: 181...');
-                    }}
-                    className="py-3 bg-emerald-600 text-white font-semibold text-xs rounded-[20px] flex items-center justify-center space-x-1"
-                  >
-                    <PhoneCall className="w-3.5 h-3.5" />
-                    <span>Call Helpline (181)</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      alert('Opening navigation to Adolescent & Women Health Center...');
-                      setActiveModal(null);
-                    }}
-                    className="py-3 bg-rose-600 text-white font-semibold text-xs rounded-[20px] flex items-center justify-center space-x-1"
-                  >
-                    <MapPin className="w-3.5 h-3.5" />
-                    <span>Open Navigation</span>
-                  </button>
-                </div>
               </div>
             )}
 

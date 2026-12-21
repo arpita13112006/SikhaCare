@@ -68,6 +68,76 @@ export function detectDistressOrDiscomfort(lowerText) {
   return DISTRESS_TERMS.some((w) => matchesTerm(lowerText, w));
 }
 
+const HIGH_RISK_SAFETY_NET = {
+  girl: [
+    'severe unbearable period pain',
+    'unbearable period pain',
+    'severe period pain',
+    'severe lower abdominal pain',
+    'severe abdominal pain',
+    'unbearable pain',
+    'very heavy bleeding',
+    'heavy bleeding',
+    'soaking pad',
+    'fainting',
+    'faint',
+    'dizziness',
+    'dizzy',
+    'behosh',
+    'chakkar',
+    'bahut bleeding',
+    'bahut khoon',
+    'tez dard',
+    'high fever',
+    'tez bukhar',
+    'breathlessness',
+    'shortness of breath',
+    'self harm',
+    'hurt myself'
+  ],
+  woman: [
+    'pregnancy bleeding',
+    'vaginal bleeding',
+    'heavy bleeding',
+    'bleeding',
+    'spotting',
+    'severe cramps',
+    'severe cramp',
+    'high fever during pregnancy',
+    'high fever',
+    'tez bukhar',
+    'reduced fetal movement',
+    'reduced baby movement',
+    'baby movement',
+    'fetal movement',
+    'kick nahi',
+    'movement kam',
+    'water breaking',
+    'water broke',
+    'paani chut',
+    'breathlessness',
+    'breathless',
+    'shortness of breath',
+    'trouble breathing',
+    'saans lene me dikkat',
+    'saans phool',
+    'severe abdominal pain',
+    'tez pet dard',
+    'fainting',
+    'faint',
+    'behosh',
+    'blurred vision',
+    'convulsion',
+    'seizure'
+  ]
+};
+
+export function detectHighRiskSymptom(message, mode = 'girl') {
+  const lower = (message || '').trim().toLowerCase();
+  const terms = HIGH_RISK_SAFETY_NET[mode] || HIGH_RISK_SAFETY_NET.girl;
+  return terms.some((term) => matchesTerm(lower, term));
+}
+
 function isGreetingOrThanks(lowerText) {
   const clean = lowerText.replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
   const greetRegex = /^(hi+|hello+|hey+|namaste|namaskar|hii|hy|good morning|good afternoon|good evening|kaise ho|kaisi ho|kese ho|how are you)(\s+sakhi)?$/;
@@ -267,11 +337,13 @@ export async function askSakhi({ message, mode = 'girl', userName = 'Friend', hi
             ? data.lang
             : detectLanguage(message);
 
+        const safetyNetHighRisk = detectHighRiskSymptom(message, mode);
+
         return {
           text: data.text,
           source: data.source || null,
           lang: replyLang,
-          isHighRisk: Boolean(data.isHighRisk),
+          isHighRisk: Boolean(data.isHighRisk) || safetyNetHighRisk,
           isGeneralGuidance: Boolean(data.isGeneralGuidance),
           matchedId: null,
           provider: 'gemini'
