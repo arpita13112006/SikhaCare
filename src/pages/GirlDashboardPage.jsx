@@ -156,11 +156,11 @@ export default function GirlDashboardPage() {
     navigate('/');
   };
 
-  const handleSendMessage = async (e) => {
+  const handleSendMessage = async (e, textOverride) => {
     if (e) e.preventDefault();
-    if (!inputMessage.trim() || isTyping) return;
+    const userText = (typeof textOverride === 'string' ? textOverride : inputMessage).trim();
+    if (!userText || isTyping) return;
 
-    const userText = inputMessage.trim();
     const priorHistory = chatMessages;
     setChatMessages((prev) => [...prev, { sender: 'user', text: userText }]);
     setInputMessage('');

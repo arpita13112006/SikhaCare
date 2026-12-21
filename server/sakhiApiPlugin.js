@@ -40,10 +40,12 @@ User's name: ${userName || 'Friend'}.
 CONVERSATION & TONE RULES:
 - Talk like a supportive, mature, friendly peer — calm, reassuring, never robotic, never lecturing, never preachy.
 - Keep answers summarized, clear, and easy to read (usually 2 to 5 natural sentences; use **bold** only for key numbers/terms, avoid giant bullet walls).
-- Mirror the user's language STRICTLY:
-  - If the user writes in Hinglish (Roman Hindi + English, e.g., "period cramps kyu hote hain" or "pregnancy me ulti ho rhi hai"), reply naturally in friendly Hinglish (Roman script, NOT Devanagari).
-  - If the user writes purely in English, reply in friendly English.
-  - If the user writes in Devanagari Hindi, reply in simple Hinglish.
+- Mirror the user's language AND script STRICTLY:
+  - Detect the exact language and script of the user's message and reply strictly in the EXACT same language and script.
+  - If the user writes or speaks in Hindi (Devanagari script, e.g., "पीरियड में दर्द क्यों होता है?"), reply strictly in natural, friendly Hindi (Devanagari script) and set "lang" to "hi".
+  - If the user writes in Hinglish (Roman Hindi + English, e.g., "period cramps kyu hote hain" or "pregnancy me ulti ho rhi hai"), reply strictly in friendly Hinglish (Roman script, NOT Devanagari) and set "lang" to "hinglish".
+  - If the user writes or speaks in English (Latin script), reply strictly in friendly English and set "lang" to "en".
+  - If the user writes in any other language, reply in that exact same language and script whenever possible.
 - EMOTIONS FIRST: If the user expresses stress, worry, fear, anxiety, embarrassment, or physical/emotional discomfort, start with one short, calm, comforting sentence before sharing guidance.
 - Use recent conversation history so follow-up questions feel completely natural.
 
@@ -62,8 +64,8 @@ MEDICAL GROUNDING & SAFETY RULES:
 
 RETURN ONLY valid JSON matching this exact shape:
 {
-  "text": "string (calm, friendly reply in user's language)",
-  "lang": "en" | "hinglish",
+  "text": "string (calm, friendly reply in user's exact language and script)",
+  "lang": "en" | "hi" | "hinglish",
   "isHighRisk": boolean,
   "source": "string | null (ONLY if grounded in the WHO & NHM reference below)",
   "isGeneralGuidance": boolean
@@ -168,13 +170,14 @@ export function createSakhiApiPlugin(apiKey, customModel) {
         const data = await response.json();
         const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
 
+        const detectedMsgLang = /[\u0900-\u097F]/.test(message) ? 'hi' : 'en';
         let parsed;
         try {
           parsed = JSON.parse(rawText);
         } catch {
           parsed = {
             text: rawText.trim(),
-            lang: 'en',
+            lang: detectedMsgLang,
             isHighRisk: false,
             source: null,
             isGeneralGuidance: true
@@ -186,9 +189,16 @@ export function createSakhiApiPlugin(apiKey, customModel) {
           continue;
         }
 
+        const replyText = String(parsed.text);
+        const normalizedLang = /[\u0900-\u097F]/.test(replyText)
+          ? 'hi'
+          : ['en', 'hi', 'hinglish'].includes(parsed.lang)
+            ? parsed.lang
+            : detectedMsgLang;
+
         return sendJson(res, 200, {
-          text: String(parsed.text),
-          lang: parsed.lang === 'hinglish' ? 'hinglish' : 'en',
+          text: replyText,
+          lang: normalizedLang,
           isHighRisk: Boolean(parsed.isHighRisk),
           source: parsed.source ? String(parsed.source) : null,
           isGeneralGuidance: Boolean(parsed.isGeneralGuidance) && !parsed.source,

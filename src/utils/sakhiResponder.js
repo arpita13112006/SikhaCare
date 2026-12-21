@@ -38,9 +38,9 @@ export function detectLanguage(text) {
   const clean = (text || '').trim().toLowerCase();
   if (!clean) return 'en';
 
-  // Detect Devanagari script -> respond in Hinglish/Hindi-friendly Roman script
+  // Detect Devanagari script -> Hindi
   if (/[\u0900-\u097F]/.test(clean)) {
-    return 'hinglish';
+    return 'hi';
   }
 
   const tokens = clean.replace(/[^\p{L}\p{N}\s-]/gu, ' ').split(/\s+/).filter(Boolean);
@@ -106,7 +106,9 @@ function findLastTopicEntry(history = [], mode = 'girl') {
 export function getSakhiResponse({ message, mode = 'girl', userName = 'Friend', history = [] }) {
   const raw = (message || '').trim();
   const lower = raw.toLowerCase();
-  const lang = detectLanguage(raw);
+  const detected = detectLanguage(raw);
+  // Local fallback knowledge base stores 'en' and 'hinglish'; map Devanagari 'hi' to 'hinglish' text if offline
+  const lang = detected === 'hi' ? 'hinglish' : detected;
   const safeName = userName || (mode === 'girl' ? 'Friend' : 'Sister');
   const ongoingChat = history.some((m) => m.sender === 'user');
   const distressed = detectDistressOrDiscomfort(lower);
@@ -259,10 +261,16 @@ export async function askSakhi({ message, mode = 'girl', userName = 'Friend', hi
     if (response.ok) {
       const data = await response.json();
       if (data && data.text) {
+        const replyLang = /[\u0900-\u097F]/.test(data.text)
+          ? 'hi'
+          : ['en', 'hi', 'hinglish'].includes(data.lang)
+            ? data.lang
+            : detectLanguage(message);
+
         return {
           text: data.text,
           source: data.source || null,
-          lang: data.lang === 'hinglish' ? 'hinglish' : detectLanguage(message),
+          lang: replyLang,
           isHighRisk: Boolean(data.isHighRisk),
           isGeneralGuidance: Boolean(data.isGeneralGuidance),
           matchedId: null,
