@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import FlowerDecorations from '../components/FlowerDecorations';
 import SakhiLogo from '../components/SakhiLogo';
 import SakhiChatModal from '../components/SakhiChatModal';
+import HealthReportsModal from '../components/HealthReportsModal';
 import { askSakhi } from '../utils/sakhiResponder';
 import { useUser } from '../context/UserContext';
 import roboAvatar from '../assets/robo-avatar.png';
@@ -43,6 +44,7 @@ export default function WomanDashboardPage() {
   const [fetalKicks, setFetalKicks] = useState(8);
   const [bloodPressure, setBloodPressure] = useState('115/75');
   const [prenatalVitaminsTaken, setPrenatalVitaminsTaken] = useState(true);
+  const [reportsSummary, setReportsSummary] = useState({ count: null, latest: '' });
 
   // Chat conversation state
   const [chatMessages, setChatMessages] = useState([
@@ -320,15 +322,21 @@ export default function WomanDashboardPage() {
               <div className="mt-3 bg-[#F7EAF8] p-3 rounded-[16px] text-xs space-y-1.5">
                 <div className="flex justify-between items-center">
                   <span>Stored Records:</span>
-                  <span className="font-bold text-[#4A2C5A]">3 Encrypted Files</span>
+                  <span className="font-bold text-[#4A2C5A]">
+                    {reportsSummary.count === null
+                      ? 'Private Vault'
+                      : `${reportsSummary.count} Encrypted`}
+                  </span>
                 </div>
-                <div className="flex justify-between items-center text-[#4A2C5A]/80">
-                  <span>Latest Scan:</span>
-                  <span>Week18_Anomaly_Ultrasound.pdf</span>
+                <div className="flex justify-between items-center text-[#4A2C5A]/80 gap-2">
+                  <span className="shrink-0">Latest Scan:</span>
+                  <span className="truncate">
+                    {reportsSummary.latest || 'PDF, JPG, PNG'}
+                  </span>
                 </div>
                 <div className="text-[11px] text-[#4A2C5A]/70 flex items-center space-x-1">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>PIN & Biometric Protected</span>
+                  <span>AES-256-GCM Encrypted Storage</span>
                 </div>
               </div>
             </div>
@@ -548,41 +556,16 @@ export default function WomanDashboardPage() {
 
             {/* Health Reports Modal */}
             {activeModal === 'health_reports' && (
-              <div className="space-y-4 text-[#4A2C5A]">
-                <div className="flex items-center space-x-2">
-                  <ShieldCheck className="w-5 h-5 text-emerald-600" />
-                  <h3 className="font-brand text-xl">Maternal Diagnostic Vault</h3>
-                </div>
-                <p className="text-xs text-[#4A2C5A]/70">
-                  Encrypted storage for obstetric ultrasounds and lab results.
-                </p>
-                <div className="space-y-2 text-xs">
-                  <div className="p-3 bg-[#F7EAF8] rounded-[16px] flex items-center justify-between">
-                    <div>
-                      <p className="font-bold">Week18_Anomaly_Ultrasound.pdf</p>
-                      <p className="text-[10px] text-[#4A2C5A]/60">Uploaded Oct 2026 • Verified OB/GYN</p>
-                    </div>
-                    <span className="text-[#4A2C5A] font-bold text-[11px] bg-white px-2 py-0.5 rounded-full">Encrypted</span>
-                  </div>
-                  <div className="p-3 bg-[#F7EAF8] rounded-[16px] flex items-center justify-between">
-                    <div>
-                      <p className="font-bold">Maternal_Thyroid_Hemoglobin.pdf</p>
-                      <p className="text-[10px] text-[#4A2C5A]/60">Uploaded Sep 2026 • Hb: 12.2 g/dL</p>
-                    </div>
-                    <span className="text-[#4A2C5A] font-bold text-[11px] bg-white px-2 py-0.5 rounded-full">Encrypted</span>
-                  </div>
-                </div>
-                <button
-                  onClick={() => {
-                    alert('Report upload simulated! Document encrypted.');
-                    setActiveModal(null);
-                  }}
-                  className="w-full py-3 bg-[#4A2C5A] text-white font-semibold text-xs rounded-[20px] flex items-center justify-center space-x-2"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Upload Maternal Scan / Report</span>
-                </button>
-              </div>
+              <HealthReportsModal
+                mode="woman"
+                authToken={user?.accessToken || ''}
+                onReportsChange={(list) =>
+                  setReportsSummary({
+                    count: list.length,
+                    latest: list[0]?.original_name || 'None yet'
+                  })
+                }
+              />
             )}
 
             {/* Vitals & Vitamins Modal */}

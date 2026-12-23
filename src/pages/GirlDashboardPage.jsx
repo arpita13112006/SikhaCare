@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import FlowerDecorations from '../components/FlowerDecorations';
 import SakhiLogo from '../components/SakhiLogo';
 import SakhiChatModal from '../components/SakhiChatModal';
+import HealthReportsModal from '../components/HealthReportsModal';
 import { askSakhi } from '../utils/sakhiResponder';
 import { useUser } from '../context/UserContext';
 import roboAvatar from '../assets/robo-avatar.png';
@@ -19,10 +20,8 @@ import {
   ChevronRight,
   Activity,
   Mic,
-  Plus,
   X,
-  Wind,
-  ShieldCheck
+  Wind
 } from 'lucide-react';
 
 export default function GirlDashboardPage() {
@@ -65,6 +64,7 @@ export default function GirlDashboardPage() {
   const [mood, setMood] = useState('Calm & Peaceful');
   const [breathingStep, setBreathingStep] = useState('Ready');
   const [isBreathingActive, setIsBreathingActive] = useState(false);
+  const [reportsSummary, setReportsSummary] = useState({ count: null, latest: '' });
 
   useEffect(() => {
     try {
@@ -541,11 +541,17 @@ export default function GirlDashboardPage() {
               <div className="mt-3 bg-[#F7EAF8] p-3 rounded-[16px] text-xs space-y-1.5">
                 <div className="flex justify-between items-center">
                   <span>Stored Documents:</span>
-                  <span className="font-bold text-[#4A2C5A]">2 Private Records</span>
+                  <span className="font-bold text-[#4A2C5A]">
+                    {reportsSummary.count === null
+                      ? 'Private Vault'
+                      : `${reportsSummary.count} Encrypted`}
+                  </span>
                 </div>
-                <div className="flex justify-between items-center text-[#4A2C5A]/80">
-                  <span>Recent Upload:</span>
-                  <span>School_Vaccination_Card.pdf</span>
+                <div className="flex justify-between items-center text-[#4A2C5A]/80 gap-2">
+                  <span className="shrink-0">Recent Upload:</span>
+                  <span className="truncate">
+                    {reportsSummary.latest || 'PDF, JPG, PNG'}
+                  </span>
                 </div>
               </div>
             </div>
@@ -835,41 +841,16 @@ export default function GirlDashboardPage() {
 
             {/* Health Reports Vault Modal */}
             {activeModal === 'health_reports' && (
-              <div className="space-y-4 text-[#4A2C5A]">
-                <div className="flex items-center space-x-2">
-                  <ShieldCheck className="w-5 h-5 text-emerald-600" />
-                  <h3 className="font-brand text-xl">Encrypted Health Vault</h3>
-                </div>
-                <p className="text-xs text-[#4A2C5A]/70">
-                  Only you can unlock your saved documents.
-                </p>
-                <div className="space-y-2 text-xs">
-                  <div className="p-3 bg-[#F7EAF8] rounded-[16px] flex items-center justify-between">
-                    <div>
-                      <p className="font-bold">School_Vaccination_Card.pdf</p>
-                      <p className="text-[10px] text-[#4A2C5A]/60">Uploaded Aug 2026</p>
-                    </div>
-                    <span className="text-[#4A2C5A] font-bold text-[11px] bg-white px-2 py-0.5 rounded-full">Encrypted</span>
-                  </div>
-                  <div className="p-3 bg-[#F7EAF8] rounded-[16px] flex items-center justify-between">
-                    <div>
-                      <p className="font-bold">Annual_Health_CBC_Check.pdf</p>
-                      <p className="text-[10px] text-[#4A2C5A]/60">Uploaded May 2026</p>
-                    </div>
-                    <span className="text-[#4A2C5A] font-bold text-[11px] bg-white px-2 py-0.5 rounded-full">Encrypted</span>
-                  </div>
-                </div>
-                <button
-                  onClick={() => {
-                    alert('Upload report modal simulated! Document encrypted.');
-                    setActiveModal(null);
-                  }}
-                  className="w-full py-3 bg-[#4A2C5A] text-white font-semibold text-xs rounded-[20px] flex items-center justify-center space-x-2"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Upload New Health Report</span>
-                </button>
-              </div>
+              <HealthReportsModal
+                mode="girl"
+                authToken={user?.accessToken || ''}
+                onReportsChange={(list) =>
+                  setReportsSummary({
+                    count: list.length,
+                    latest: list[0]?.original_name || 'None yet'
+                  })
+                }
+              />
             )}
 
           </div>
