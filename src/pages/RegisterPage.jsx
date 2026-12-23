@@ -2,13 +2,15 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import FlowerDecorations from '../components/FlowerDecorations';
 import SakhiLogo from '../components/SakhiLogo';
-import { ArrowLeft, ChevronDown } from 'lucide-react';
+import { ArrowLeft, ChevronDown, AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 import { useUser } from '../context/UserContext';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
   const { register } = useUser();
   const [errorMessage, setErrorMessage] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
     mode: '',
@@ -16,27 +18,47 @@ export default function RegisterPage() {
     password: ''
   });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
+    setSuccessMessage('');
+
     if (!formData.mode) {
-      alert('Please select your mode (Girl Mode or Woman Mode)');
+      setErrorMessage('Please select your mode (Girl Mode or Woman Mode).');
       return;
     }
-    const res = register({
-      name: formData.name,
-      mode: formData.mode,
-      email: formData.email,
-      password: formData.password
-    });
-    if (!res.success) {
-      setErrorMessage(res.error);
+
+    if (formData.password.length < 6) {
+      setErrorMessage('Password must be at least 6 characters long.');
       return;
     }
-    if (res.mode === 'Girl Mode') {
-      navigate('/girl-dashboard');
-    } else {
-      navigate('/woman-dashboard');
+
+    setIsSubmitting(true);
+    try {
+      const res = await register({
+        name: formData.name,
+        mode: formData.mode,
+        email: formData.email,
+        password: formData.password
+      });
+
+      if (!res.success) {
+        setErrorMessage(res.error);
+        return;
+      }
+
+      if (res.requiresConfirmation) {
+        setSuccessMessage(res.message);
+        return;
+      }
+
+      if (res.mode === 'Girl Mode') {
+        navigate('/girl-dashboard');
+      } else {
+        navigate('/woman-dashboard');
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -73,16 +95,25 @@ export default function RegisterPage() {
 
         {/* White Card matching Figma radius 28px */}
         <div className="bg-white rounded-[28px] p-6 shadow-xl border border-white/60 space-y-4">
-          
+
           {/* Error Banner */}
           {errorMessage && (
-            <div className="bg-rose-50 border border-rose-300 rounded-[18px] p-3 flex items-start space-x-2 text-xs text-rose-800 animate-in fade-in">
-              <span className="font-bold">⚠️ {errorMessage}</span>
+            <div className="bg-rose-50 border border-rose-300 rounded-[18px] p-3 flex items-start space-x-2 text-xs text-rose-800">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <span className="leading-relaxed">{errorMessage}</span>
+            </div>
+          )}
+
+          {/* Success Banner (when email confirmation is required) */}
+          {successMessage && (
+            <div className="bg-emerald-50 border border-emerald-300 rounded-[18px] p-3 flex items-start space-x-2 text-xs text-emerald-800">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span className="leading-relaxed">{successMessage}</span>
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-3.5">
-            
+
             {/* Name Field */}
             <div className="space-y-1">
               <label className="block text-sm font-sans font-semibold text-[#4A2C5A]">
@@ -98,7 +129,7 @@ export default function RegisterPage() {
               />
             </div>
 
-            {/* Mode Field (Custom Select Dropdown with Chevron Down Icon) */}
+            {/* Mode Field */}
             <div className="space-y-1">
               <label className="block text-sm font-sans font-semibold text-[#4A2C5A]">
                 Mode
@@ -151,7 +182,8 @@ export default function RegisterPage() {
               <input
                 type="password"
                 required
-                placeholder="Enter your password"
+                minLength={6}
+                placeholder="Create a password (min 6 chars)"
                 value={formData.password}
                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                 className="w-full px-4 py-3 bg-[#F7EAF8] text-[#4A2C5A] placeholder-[#4A2C5A]/50 font-sans text-base rounded-[16px] border border-transparent focus:border-[#4A2C5A]/30 focus:bg-[#f3dedf] outline-none transition-all"
@@ -161,9 +193,17 @@ export default function RegisterPage() {
             {/* Register Primary Button */}
             <button
               type="submit"
-              className="w-full mt-3 py-3.5 bg-[#4A2C5A] hover:bg-[#382144] active:scale-[0.99] text-white font-sans font-semibold text-lg rounded-[28px] shadow-md transition-all duration-200"
+              disabled={isSubmitting}
+              className="w-full mt-3 py-3.5 bg-[#4A2C5A] hover:bg-[#382144] disabled:opacity-60 active:scale-[0.99] text-white font-sans font-semibold text-lg rounded-[28px] shadow-md flex items-center justify-center space-x-2 transition-all duration-200"
             >
-              Register
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <span>Creating account...</span>
+                </>
+              ) : (
+                <span>Register</span>
+              )}
             </button>
           </form>
         </div>

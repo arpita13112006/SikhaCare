@@ -1,186 +1,213 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { supabase, isSupabaseConfigured } from '../lib/supabaseClient';
 
 const UserContext = createContext();
 
-const DEFAULT_ACCOUNTS = [
-  {
-    email: 'ananya@sakhicare.org',
-    name: 'Ananya',
-    mode: 'Girl Mode',
-    password: 'password123'
-  },
-  {
-    email: 'ananya@sakhi.org',
-    name: 'Ananya',
-    mode: 'Girl Mode',
-    password: 'password123'
-  },
-  {
-    email: 'priya@sakhicare.org',
-    name: 'Priya',
-    mode: 'Woman Mode',
-    password: 'password123'
-  },
-  {
-    email: 'priya@sakhi.org',
-    name: 'Priya',
-    mode: 'Woman Mode',
-    password: 'password123'
-  }
-];
-
-const DEFAULT_USER = {
-  name: 'Ananya',
-  email: 'ananya@sakhicare.org',
+const EMPTY_USER = {
+  id: '',
+  name: '',
+  email: '',
   mode: 'Girl Mode',
-  isLoggedIn: true
+  isLoggedIn: false,
+  accessToken: ''
 };
 
+function normalizeMode(mode) {
+  if (!mode) return 'Girl Mode';
+  if (String(mode).toLowerCase().includes('girl')) return 'Girl Mode';
+  return 'Woman Mode';
+}
+
+function mapSessionToUser(session, fallbackMode) {
+  const authUser = session?.user;
+  if (!authUser) return EMPTY_USER;
+
+  const meta = authUser.user_metadata || {};
+  return {
+    id: authUser.id,
+    name: meta.name || authUser.email?.split('@')[0] || 'Friend',
+    email: authUser.email || '',
+    mode: normalizeMode(meta.mode || fallbackMode),
+    isLoggedIn: true,
+    accessToken: session.access_token || ''
+  };
+}
+
+function syncAccessToken(token) {
+  try {
+    if (token) {
+      localStorage.setItem('sakhi_access_token', token);
+    } else {
+      localStorage.removeItem('sakhi_access_token');
+    }
+  } catch {
+    // Ignore storage quota/privacy errors
+  }
+}
+
 export function UserProvider({ children }) {
-  // Store all registered accounts to enforce strict permanent mode binding
-  const [accounts, setAccounts] = useState(() => {
-    try {
-      const savedAccounts = localStorage.getItem('sakhi_accounts');
-      return savedAccounts ? JSON.parse(savedAccounts) : DEFAULT_ACCOUNTS;
-    } catch {
-      return DEFAULT_ACCOUNTS;
-    }
-  });
-
-  const [user, setUser] = useState(() => {
-    try {
-      const savedUser = localStorage.getItem('sakhi_user');
-      return savedUser ? JSON.parse(savedUser) : DEFAULT_USER;
-    } catch {
-      return DEFAULT_USER;
-    }
-  });
+  const [user, setUser] = useState(EMPTY_USER);
+  const [session, setSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
 
   useEffect(() => {
-    try {
-      localStorage.setItem('sakhi_accounts', JSON.stringify(accounts));
-    } catch (err) {
-      console.error('Failed to save accounts to localStorage:', err);
-    }
-  }, [accounts]);
+    if (!supabase) return;
+    let active = true;
 
-  useEffect(() => {
-    try {
-      localStorage.setItem('sakhi_user', JSON.stringify(user));
-    } catch (err) {
-      console.error('Failed to save user to localStorage:', err);
-    }
-  }, [user]);
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      const currentSession = data?.session || null;
+      setSession(currentSession);
+      setUser(mapSessionToUser(currentSession));
+      syncAccessToken(currentSession?.access_token || '');
+      setAuthLoading(false);
+    });
 
-  const normalizeMode = (mode) => {
-    if (!mode) return 'Girl Mode';
-    if (mode.toLowerCase().includes('girl')) return 'Girl Mode';
-    return 'Woman Mode';
-  };
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!active) return;
+      setSession(nextSession || null);
+      setUser(mapSessionToUser(nextSession));
+      syncAccessToken(nextSession?.access_token || '');
+    });
+
+    return () => {
+      active = false;
+      listener?.subscription?.unsubscribe();
+    };
+  }, []);
 
   /**
-   * Login with strict Mode Verification:
-   * A Girl Mode account is NOT allowed to log in under Woman Mode.
-   * A Woman Mode account is NOT allowed to log in under Girl Mode.
+   * Signs in via Supabase Auth and enforces permanent Girl Mode / Woman Mode binding.
    */
-  const login = ({ email, password, mode }) => {
-    const cleanEmail = (email || '').trim().toLowerCase();
-    const selectedMode = normalizeMode(mode);
-
-    // Look for existing account
-    const existingAccount = accounts.find(
-      (acc) => acc.email.trim().toLowerCase() === cleanEmail
-    );
-
-    if (existingAccount) {
-      if (existingAccount.mode !== selectedMode) {
-        return {
-          success: false,
-          error: `Access Denied: This account is permanently registered as "${existingAccount.mode}". You are not allowed to log in under "${selectedMode}".`
-        };
-      }
-
-      const loggedInUser = {
-        name: existingAccount.name || cleanEmail.split('@')[0],
-        email: existingAccount.email,
-        mode: existingAccount.mode,
-        isLoggedIn: true
-      };
-      setUser(loggedInUser);
-      return { success: true, mode: existingAccount.mode, user: loggedInUser };
-    }
-
-    // If new user email, register and lock account to this selected mode
-    const newAccount = {
-      email: cleanEmail,
-      name: cleanEmail.split('@')[0],
-      mode: selectedMode,
-      password: password || 'password123'
-    };
-
-    setAccounts((prev) => [...prev, newAccount]);
-
-    const newUser = {
-      name: newAccount.name,
-      email: newAccount.email,
-      mode: newAccount.mode,
-      isLoggedIn: true
-    };
-    setUser(newUser);
-
-    return { success: true, mode: selectedMode, user: newUser };
-  };
-
-  /**
-   * Registration locks the account permanently to the chosen mode.
-   */
-  const register = ({ name, email, mode, password }) => {
-    const cleanEmail = (email || '').trim().toLowerCase();
-    const selectedMode = normalizeMode(mode);
-
-    const existingAccount = accounts.find(
-      (acc) => acc.email.trim().toLowerCase() === cleanEmail
-    );
-
-    if (existingAccount) {
+  const login = useCallback(async ({ email, password, mode }) => {
+    if (!supabase) {
       return {
         success: false,
-        error: `An account with this email is already registered under "${existingAccount.mode}". Please log in with "${existingAccount.mode}".`
+        error: 'Supabase Auth is not configured yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your root .env file.'
       };
     }
 
-    const newAccount = {
-      name: name || 'Friend',
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const selectedMode = normalizeMode(mode);
+
+    const { data, error } = await supabase.auth.signInWithPassword({
       email: cleanEmail,
-      mode: selectedMode,
-      password: password || 'password123'
-    };
-
-    setAccounts((prev) => [...prev, newAccount]);
-
-    const newUser = {
-      name: newAccount.name,
-      email: newAccount.email,
-      mode: newAccount.mode,
-      isLoggedIn: true
-    };
-    setUser(newUser);
-
-    return { success: true, mode: selectedMode, user: newUser };
-  };
-
-  const logout = () => {
-    setUser({
-      name: '',
-      email: '',
-      mode: 'Girl Mode',
-      isLoggedIn: false
+      password
     });
-    localStorage.removeItem('sakhi_user');
-  };
+
+    if (error) {
+      return {
+        success: false,
+        error: error.message || 'Invalid email or password.'
+      };
+    }
+
+    const metaMode = data?.user?.user_metadata?.mode;
+    const registeredMode = metaMode ? normalizeMode(metaMode) : selectedMode;
+
+    if (metaMode && registeredMode !== selectedMode) {
+      await supabase.auth.signOut();
+      syncAccessToken('');
+      return {
+        success: false,
+        error: `Access Denied: This account is permanently registered as "${registeredMode}". You are not allowed to log in under "${selectedMode}".`
+      };
+    }
+
+    const activeSession = data?.session || null;
+    const loggedInUser = mapSessionToUser(activeSession, registeredMode);
+    setSession(activeSession);
+    setUser(loggedInUser);
+    syncAccessToken(activeSession?.access_token || '');
+
+    return {
+      success: true,
+      mode: loggedInUser.mode,
+      user: loggedInUser,
+      session: activeSession
+    };
+  }, []);
+
+  /**
+   * Registers a new user in Supabase Auth and locks their chosen mode in user_metadata.
+   */
+  const register = useCallback(async ({ name, email, mode, password }) => {
+    if (!supabase) {
+      return {
+        success: false,
+        error: 'Supabase Auth is not configured yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your root .env file.'
+      };
+    }
+
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanName = (name || '').trim() || 'Friend';
+    const selectedMode = normalizeMode(mode);
+
+    const { data, error } = await supabase.auth.signUp({
+      email: cleanEmail,
+      password,
+      options: {
+        data: {
+          name: cleanName,
+          mode: selectedMode
+        }
+      }
+    });
+
+    if (error) {
+      return {
+        success: false,
+        error: error.message || 'Could not create your account.'
+      };
+    }
+
+    const activeSession = data?.session || null;
+    if (!activeSession) {
+      // Email confirmation is enabled in Supabase project settings
+      return {
+        success: true,
+        requiresConfirmation: true,
+        mode: selectedMode,
+        message: 'Account created! Please check your email to confirm your account, then log in.'
+      };
+    }
+
+    const newUser = mapSessionToUser(activeSession, selectedMode);
+    setSession(activeSession);
+    setUser(newUser);
+    syncAccessToken(activeSession.access_token || '');
+
+    return {
+      success: true,
+      requiresConfirmation: false,
+      mode: newUser.mode,
+      user: newUser,
+      session: activeSession
+    };
+  }, []);
+
+  const logout = useCallback(async () => {
+    if (supabase) {
+      await supabase.auth.signOut().catch(() => {});
+    }
+    setSession(null);
+    setUser(EMPTY_USER);
+    syncAccessToken('');
+  }, []);
 
   return (
-    <UserContext.Provider value={{ user, login, register, logout, accounts }}>
+    <UserContext.Provider
+      value={{
+        user,
+        session,
+        accessToken: session?.access_token || '',
+        authLoading,
+        isSupabaseConfigured,
+        login,
+        register,
+        logout
+      }}
+    >
       {children}
     </UserContext.Provider>
   );

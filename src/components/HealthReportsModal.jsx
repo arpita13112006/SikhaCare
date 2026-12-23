@@ -203,11 +203,11 @@ export default function HealthReportsModal({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-xs font-bold truncate" title={report.original_name}>
-                      {report.original_name}
+                    <p className="text-xs font-bold truncate" title={report.file_name}>
+                      {report.file_name}
                     </p>
                     <p className="text-[10px] text-[#4A2C5A]/65">
-                      {formatFileSize(report.size_bytes)}
+                      {formatFileSize(report.file_size)}
                       {report.created_at ? ` • ${formatDateLabel(report.created_at)}` : ''}
                     </p>
                   </div>

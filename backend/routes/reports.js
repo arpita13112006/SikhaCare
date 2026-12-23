@@ -36,11 +36,17 @@ router.get('/', async (req, res, next) => {
   try {
     const { data, error } = await supabase
       .from('health_reports')
-      .select('id, original_name, mime_type, size_bytes, created_at')
+      .select('id, file_name, mime_type, file_size, created_at')
       .eq('user_id', req.user.id)
       .order('created_at', { ascending: false });
 
     if (error) {
+      console.error('[health_reports list error]', {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        hint: error.hint
+      });
       return res.status(500).json({ error: 'Failed to fetch reports' });
     }
 
@@ -80,17 +86,23 @@ router.post('/upload', upload.single('file'), async (req, res, next) => {
       .from('health_reports')
       .insert({
         user_id: req.user.id,
-        original_name: safeName,
+        file_name: safeName,
         mime_type: req.file.mimetype,
-        size_bytes: req.file.size,
-        storage_path: storagePath,
+        file_size: req.file.size,
+        file_path: storagePath,
         iv,
         auth_tag: authTag
       })
-      .select('id, original_name, mime_type, size_bytes, created_at')
+      .select('id, file_name, mime_type, file_size, created_at')
       .single();
 
     if (dbError) {
+      console.error('[health_reports insert error]', {
+        code: dbError.code,
+        message: dbError.message,
+        details: dbError.details,
+        hint: dbError.hint
+      });
       // Clean up orphaned object if metadata insert fails
       await supabase.storage.from(BUCKET_NAME).remove([storagePath]);
       return res.status(500).json({ error: 'Failed to save report metadata' });
@@ -112,7 +124,7 @@ router.get('/:id', async (req, res, next) => {
 
     const { data: report, error: dbError } = await supabase
       .from('health_reports')
-      .select('id, user_id, original_name, mime_type, storage_path, iv, auth_tag')
+      .select('id, user_id, file_name, mime_type, file_path, iv, auth_tag')
       .eq('id', reportId)
       .eq('user_id', req.user.id)
       .maybeSingle();
@@ -127,7 +139,7 @@ router.get('/:id', async (req, res, next) => {
 
     const { data: fileBlob, error: downloadError } = await supabase.storage
       .from(BUCKET_NAME)
-      .download(report.storage_path);
+      .download(report.file_path);
 
     if (downloadError || !fileBlob) {
       return res.status(500).json({ error: 'Failed to retrieve encrypted report' });
@@ -142,7 +154,7 @@ router.get('/:id', async (req, res, next) => {
     const disposition = req.query.download === '1' ? 'attachment' : 'inline';
 
     res.setHeader('Content-Type', safeMime);
-    res.setHeader('Content-Disposition', `${disposition}; filename="${sanitizeFilename(report.original_name)}"`);
+    res.setHeader('Content-Disposition', `${disposition}; filename="${sanitizeFilename(report.file_name)}"`);
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
 

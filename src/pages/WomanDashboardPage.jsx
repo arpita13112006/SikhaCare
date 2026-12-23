@@ -562,7 +562,7 @@ export default function WomanDashboardPage() {
                 onReportsChange={(list) =>
                   setReportsSummary({
                     count: list.length,
-                    latest: list[0]?.original_name || 'None yet'
+                    latest: list[0]?.file_name || 'None yet'
                   })
                 }
               />

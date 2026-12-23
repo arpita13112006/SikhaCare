@@ -2,44 +2,78 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import FlowerDecorations from '../components/FlowerDecorations';
 import SakhiLogo from '../components/SakhiLogo';
-import { ArrowLeft, AlertCircle } from 'lucide-react';
+import { ArrowLeft, AlertCircle, Loader2, CheckCircle2 } from 'lucide-react';
 import { useUser } from '../context/UserContext';
+import { supabase } from '../lib/supabaseClient';
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const { user, login } = useUser();
   const [selectedMode, setSelectedMode] = useState(user.mode || 'Girl Mode');
   const [errorMessage, setErrorMessage] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     email: '',
     password: ''
   });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
+    setInfoMessage('');
+    setIsSubmitting(true);
 
-    const res = login({ 
-      email: formData.email,
-      password: formData.password,
-      mode: selectedMode 
-    });
+    try {
+      const res = await login({
+        email: formData.email,
+        password: formData.password,
+        mode: selectedMode
+      });
 
-    if (!res.success) {
-      setErrorMessage(res.error);
+      if (!res.success) {
+        setErrorMessage(res.error);
+        return;
+      }
+
+      if (res.mode === 'Girl Mode') {
+        navigate('/girl-dashboard');
+      } else {
+        navigate('/woman-dashboard');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleForgotPassword = async (e) => {
+    e.preventDefault();
+    setErrorMessage('');
+    setInfoMessage('');
+
+    const cleanEmail = formData.email.trim();
+    if (!cleanEmail) {
+      setErrorMessage('Please enter your email address first so we can send a password reset link.');
       return;
     }
 
-    if (res.mode === 'Girl Mode') {
-      navigate('/girl-dashboard');
+    if (!supabase) {
+      setErrorMessage('Supabase Auth is not configured yet.');
+      return;
+    }
+
+    const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail);
+    if (error) {
+      setErrorMessage(error.message || 'Could not send reset email right now.');
     } else {
-      navigate('/woman-dashboard');
+      setInfoMessage('Password reset link sent to your email. Please check your inbox.');
     }
   };
 
   const handleModeChange = (mode) => {
     setSelectedMode(mode);
     setErrorMessage('');
+    setInfoMessage('');
   };
 
   return (
@@ -75,15 +109,23 @@ export default function LoginPage() {
 
         {/* White Card matching Figma radius 28px */}
         <div className="bg-white rounded-[28px] p-6 shadow-xl border border-white/60 space-y-5">
-          
-          {/* Error Banner if mode mismatch */}
+
+          {/* Error Banner */}
           {errorMessage && (
-            <div className="bg-rose-50 border border-rose-300 rounded-[18px] p-3.5 flex items-start space-x-2.5 text-xs text-rose-800 animate-in fade-in">
+            <div className="bg-rose-50 border border-rose-300 rounded-[18px] p-3.5 flex items-start space-x-2.5 text-xs text-rose-800">
               <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="font-bold">Mode Access Denied</p>
+              <div className="space-y-0.5">
+                <p className="font-bold">Could not sign in</p>
                 <p className="leading-relaxed">{errorMessage}</p>
               </div>
+            </div>
+          )}
+
+          {/* Info / Success Banner */}
+          {infoMessage && (
+            <div className="bg-emerald-50 border border-emerald-300 rounded-[18px] p-3.5 flex items-start space-x-2.5 text-xs text-emerald-800">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <p className="leading-relaxed">{infoMessage}</p>
             </div>
           )}
 
@@ -124,25 +166,23 @@ export default function LoginPage() {
                   : '🌺 Strictly for Woman Mode accounts (reproductive, pregnancy & maternal care).'}
               </p>
             </div>
-            
+
             {/* Email Field */}
             <div className="space-y-1.5">
               <label className="block text-sm font-sans font-semibold text-[#4A2C5A]">
                 Email
               </label>
-              <div className="relative">
-                <input
-                  type="email"
-                  required
-                  placeholder="Enter your email"
-                  value={formData.email}
-                  onChange={(e) => {
-                    setFormData({ ...formData, email: e.target.value });
-                    setErrorMessage('');
-                  }}
-                  className="w-full px-4 py-3.5 bg-[#F7EAF8] text-[#4A2C5A] placeholder-[#4A2C5A]/50 font-sans text-base rounded-[16px] border border-transparent focus:border-[#4A2C5A]/30 focus:bg-[#f3dedf] outline-none transition-all"
-                />
-              </div>
+              <input
+                type="email"
+                required
+                placeholder="Enter your email"
+                value={formData.email}
+                onChange={(e) => {
+                  setFormData({ ...formData, email: e.target.value });
+                  setErrorMessage('');
+                }}
+                className="w-full px-4 py-3.5 bg-[#F7EAF8] text-[#4A2C5A] placeholder-[#4A2C5A]/50 font-sans text-base rounded-[16px] border border-transparent focus:border-[#4A2C5A]/30 focus:bg-[#f3dedf] outline-none transition-all"
+              />
             </div>
 
             {/* Password Field */}
@@ -150,26 +190,24 @@ export default function LoginPage() {
               <label className="block text-sm font-sans font-semibold text-[#4A2C5A]">
                 Password
               </label>
-              <div className="relative">
-                <input
-                  type="password"
-                  required
-                  placeholder="Enter your password"
-                  value={formData.password}
-                  onChange={(e) => {
-                    setFormData({ ...formData, password: e.target.value });
-                    setErrorMessage('');
-                  }}
-                  className="w-full px-4 py-3.5 bg-[#F7EAF8] text-[#4A2C5A] placeholder-[#4A2C5A]/50 font-sans text-base rounded-[16px] border border-transparent focus:border-[#4A2C5A]/30 focus:bg-[#f3dedf] outline-none transition-all"
-                />
-              </div>
+              <input
+                type="password"
+                required
+                placeholder="Enter your password"
+                value={formData.password}
+                onChange={(e) => {
+                  setFormData({ ...formData, password: e.target.value });
+                  setErrorMessage('');
+                }}
+                className="w-full px-4 py-3.5 bg-[#F7EAF8] text-[#4A2C5A] placeholder-[#4A2C5A]/50 font-sans text-base rounded-[16px] border border-transparent focus:border-[#4A2C5A]/30 focus:bg-[#f3dedf] outline-none transition-all"
+              />
             </div>
 
             {/* Forgot Password */}
             <div className="text-right pt-1">
               <a
                 href="#forgot"
-                onClick={(e) => { e.preventDefault(); alert('Password reset guidance sent to your email.'); }}
+                onClick={handleForgotPassword}
                 className="text-sm font-sans font-semibold text-[#4A2C5A] hover:underline"
               >
                 Forgot password?
@@ -179,9 +217,17 @@ export default function LoginPage() {
             {/* Login Primary Button */}
             <button
               type="submit"
-              className="w-full mt-2 py-4 bg-[#4A2C5A] hover:bg-[#382144] active:scale-[0.99] text-white font-sans font-semibold text-lg rounded-[28px] shadow-md transition-all duration-200"
+              disabled={isSubmitting}
+              className="w-full mt-2 py-4 bg-[#4A2C5A] hover:bg-[#382144] disabled:opacity-60 active:scale-[0.99] text-white font-sans font-semibold text-lg rounded-[28px] shadow-md flex items-center justify-center space-x-2 transition-all duration-200"
             >
-              Log in with {selectedMode}
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <span>Signing in...</span>
+                </>
+              ) : (
+                <span>Log in with {selectedMode}</span>
+              )}
             </button>
           </form>
         </div>

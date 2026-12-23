@@ -1,11 +1,29 @@
+import { supabase } from '../lib/supabaseClient';
+
 const API_BASE = (import.meta.env.VITE_BACKEND_URL || 'http://localhost:4000').replace(/\/$/, '');
 
 const ALLOWED_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 const ALLOWED_EXT_REGEX = /\.(pdf|jpe?g|png)$/i;
 const MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
-function getAuthHeaders(token) {
-  const resolved = token || (typeof localStorage !== 'undefined' ? localStorage.getItem('sakhi_access_token') : '');
+async function getAuthHeaders(token) {
+  let resolved = token || '';
+
+  if (supabase) {
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (data?.session?.access_token) {
+        resolved = data.session.access_token;
+      }
+    } catch {
+      // Fallback to provided/stored token below
+    }
+  }
+
+  if (!resolved && typeof localStorage !== 'undefined') {
+    resolved = localStorage.getItem('sakhi_access_token') || '';
+  }
+
   return resolved ? { Authorization: `Bearer ${resolved}` } : {};
 }
 
@@ -38,9 +56,8 @@ export function formatFileSize(bytes) {
 export async function fetchReportsList(token) {
   let res;
   try {
-    res = await fetch(`${API_BASE}/api/reports`, {
-      headers: getAuthHeaders(token)
-    });
+    const headers = await getAuthHeaders(token);
+    res = await fetch(`${API_BASE}/api/reports`, { headers });
   } catch {
     throw new Error('Could not reach the backend server. Please make sure it is running.');
   }
@@ -64,9 +81,10 @@ export async function uploadEncryptedReport(file, token) {
 
   let res;
   try {
+    const headers = await getAuthHeaders(token);
     res = await fetch(`${API_BASE}/api/reports/upload`, {
       method: 'POST',
-      headers: getAuthHeaders(token),
+      headers,
       body: formData
     });
   } catch {
@@ -85,8 +103,9 @@ export async function fetchDecryptedReport(report, { token, download = false } =
   const query = download ? '?download=1' : '';
   let res;
   try {
+    const headers = await getAuthHeaders(token);
     res = await fetch(`${API_BASE}/api/reports/${encodeURIComponent(report.id)}${query}`, {
-      headers: getAuthHeaders(token)
+      headers
     });
   } catch {
     throw new Error('Could not reach the backend server. Please make sure it is running.');
@@ -103,7 +122,7 @@ export async function fetchDecryptedReport(report, { token, download = false } =
   if (download) {
     const link = document.createElement('a');
     link.href = objectUrl;
-    link.download = report.original_name || 'health-report';
+    link.download = report.file_name || 'health-report';
     document.body.appendChild(link);
     link.click();
     link.remove();
