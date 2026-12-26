@@ -17,8 +17,12 @@ app.disable('x-powered-by');
 app.use(
   cors({
     origin(origin, callback) {
-      // Allow non-browser requests (e.g., curl/health checks) and configured frontend origins
-      if (!origin || allowedOrigins.includes(origin)) {
+      // Allow non-browser requests (e.g., curl/health checks), configured origins, and all Vercel deployments
+      if (
+        !origin ||
+        allowedOrigins.includes(origin) ||
+        origin.endsWith('.vercel.app')
+      ) {
         return callback(null, true);
       }
       return callback(null, false);
